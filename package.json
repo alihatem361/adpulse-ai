@@ -1,0 +1,18 @@
+{
+  "name": "adpulse-ai",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace=@adpulse/api",
+    "dev:web": "npm run dev --workspace=@adpulse/web",
+    "build:api": "npm run build --workspace=@adpulse/api",
+    "build:web": "npm run build --workspace=@adpulse/web",
+    "db:generate": "npm run db:generate --workspace=@adpulse/api",
+    "db:push": "npm run db:push --workspace=@adpulse/api",
+    "db:migrate": "npm run db:migrate --workspace=@adpulse/api",
+    "db:seed": "npm run db:seed --workspace=@adpulse/api"
+  }
+}

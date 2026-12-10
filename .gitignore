@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Framework/build output
+.next/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Local tooling
+.turbo/
+.vercel/
+.wrangler/
+.playwright-mcp/
+.cache/
+tmp/
+temp/
+*.log
+*.tmp
+*.temp
+*.swp
+*~
+.DS_Store
+Thumbs.db

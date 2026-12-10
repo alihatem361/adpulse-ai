@@ -1,0 +1,60 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum CampaignPlatform {
+  META
+  GOOGLE
+  TIKTOK
+}
+
+enum CampaignStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+}
+
+model Workspace {
+  id        String     @id @default(cuid())
+  name      String
+  slug      String     @unique
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  campaigns Campaign[]
+}
+
+model Campaign {
+  id          String           @id @default(cuid())
+  workspaceId String
+  name        String
+  platform    CampaignPlatform
+  status      CampaignStatus   @default(DRAFT)
+  dailyBudget Decimal          @db.Decimal(12, 2)
+  currency    String           @default("EGP")
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  workspace   Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  metrics     AdMetric[]
+
+  @@index([workspaceId, status])
+  @@unique([workspaceId, name])
+}
+
+model AdMetric {
+  id          String   @id @default(cuid())
+  campaignId  String
+  impressions Int      @default(0)
+  clicks      Int      @default(0)
+  spend       Decimal  @db.Decimal(12, 2)
+  conversions Int      @default(0)
+  revenue     Decimal  @default(0) @db.Decimal(12, 2)
+  recordedAt  DateTime @default(now())
+  campaign    Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId, recordedAt])
+}
