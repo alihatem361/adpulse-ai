@@ -1,6 +1,6 @@
 # Backend Architecture
 
-> **Target blueprint:** The diagrams describe the requested integrated system. The current web client still uses an in-memory mock service; JWT authentication, tenant-guard middleware, and workspace/auth routes are not yet present in `apps/api`.
+> **Implementation status:** Supabase Auth cookie/JWT verification, workspace ownership checks, and auth/workspace routes are now present in `apps/api`. The web client still uses an in-memory mock service; simulator persistence and Gemini token streaming remain target-state work.
 
 ## Request path and layered architecture
 
@@ -8,7 +8,7 @@
 flowchart TD
     Client["Next.js Client"]
     Router["Express Router"]
-    Auth["Auth Middleware<br/>JWT in HTTP-only cookie"]
+    Auth["Auth Middleware<br/>Supabase access JWT in HTTP-only cookie<br/>JWKS or HS256 secret verification"]
     Tenant["Tenant Guard Middleware<br/>authorize workspaceId for user"]
     Validate["Zod Validation Middleware"]
     Controller["Controller"]
@@ -29,9 +29,9 @@ flowchart TD
     Validate -.->|400 for invalid input| Client
 ```
 
-The router selects a route; middleware authenticates and authorizes before application logic runs. Tenant authorization must be performed server-side for every workspace-scoped operation, including campaign ID lookups. Controllers translate HTTP input/output, services own business rules and tenant-scoped queries, and Prisma is the API's database access boundary. Do not expose Supabase credentials or connect the browser directly to the database.
+The router selects a route; middleware verifies Supabase-issued JWTs before application logic runs. For each workspace-scoped operation, the tenant guard compares `workspaceId` with the authenticated user's `Workspace.ownerId`, including campaign ID lookups. Controllers translate HTTP input/output, services own business rules and tenant-scoped queries, and Prisma is the API's database access boundary. The owner ID references Supabase Auth's `auth.users.id`; user passwords remain managed by Supabase Auth.
 
-Use an `HttpOnly`, `Secure` (in production), appropriately `SameSite` cookie for the JWT. Protect cookie-authenticated state-changing requests against CSRF, enforce cookie expiry/revocation policy, and validate request origins as appropriate to the deployment.
+The API stores Supabase access and refresh tokens in `HttpOnly`, `SameSite=Lax` cookies (`Secure` in production), refreshes expired access tokens, and checks origins on state-changing requests. Keep the Supabase secret key server-only; it is used only for the reviewer Demo Mode admin flow. Never expose database or secret keys to the browser.
 
 ## Data ingestion adapter pattern
 

@@ -8,6 +8,7 @@ export const createCampaignSchema = z.object({
   status: z.nativeEnum(CampaignStatus).default(CampaignStatus.DRAFT),
   dailyBudget: z.coerce.number().positive().max(1_000_000_000),
   currency: z.string().trim().length(3).default('EGP'),
+  objective: z.string().trim().min(2).max(80).default('CONVERSIONS'),
 });
 
 export const updateCampaignSchema = z
@@ -17,6 +18,7 @@ export const updateCampaignSchema = z
     status: z.nativeEnum(CampaignStatus).optional(),
     dailyBudget: z.coerce.number().positive().max(1_000_000_000).optional(),
     currency: z.string().trim().length(3).optional(),
+    objective: z.string().trim().min(2).max(80).optional(),
   })
   .refine((value) => Object.keys(value).length > 0, {
     message: 'At least one campaign field must be provided.',

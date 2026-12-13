@@ -1,6 +1,6 @@
 # Real-Time Flows
 
-> **Target blueprint:** These sequences show the intended integrated behavior. The current simulator only emits events (it does not write them to PostgreSQL), the current web client uses mock events, and the current Gemini endpoint returns a completed JSON response rather than streamed tokens.
+> **Implementation status:** The SSE endpoint now verifies Supabase sessions and workspace ownership. The simulator still only emits in-process events (it does not write them to PostgreSQL), the current web client uses mock events, and Gemini currently returns a completed JSON response rather than streamed tokens. The diagrams below show the target end-to-end flows.
 
 ## Real-time traffic and SSE pipeline
 

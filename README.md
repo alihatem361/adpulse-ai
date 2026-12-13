@@ -13,7 +13,7 @@ AdPulse AI brings campaign operations and performance signals from **Meta, Googl
 
 The product is designed around a common AdTech problem: platform data is fragmented, metrics are hard to compare consistently, and optimization decisions often arrive too late. AdPulse AI provides a unified campaign view, a live-event foundation, and an Arabic-first analytics experience.
 
-> **Current integration status:** The Next.js frontend is interactive and currently uses an in-memory mock service. The Express/Prisma API foundation, PostgreSQL schema, SSE simulator, and Gemini request endpoint are present, but the web app is not yet connected to those live endpoints. Login, platform connectors, and AI analysis in the frontend are demonstrations—not production authentication or provider integrations.
+> **Current integration status:** The Next.js frontend still uses an in-memory mock service and is not connected to the API. The Express API now has Supabase Auth login/demo/logout, JWT-cookie verification, workspace ownership checks, campaign routes, SSE, and Gemini insights. The simulator still emits in-process events without persisting them, Gemini is not token-streamed, and provider connectors are not implemented.
 
 ## Product and business value
 
@@ -105,7 +105,7 @@ As the live integration is added:
 
 #### Data model and tenant boundaries
 
-Prisma models `Workspace`, `Campaign`, and time-stamped `AdMetric` records. Campaigns belong to a workspace and carry a platform, lifecycle status, and daily budget. The API accepts a `workspaceId` for local development; this is only a selector and **not an authorization boundary**. Add authentication and server-side workspace membership checks before using customer data.
+Prisma models `Workspace`, `Campaign`, and time-stamped `AdMetric` records. `Workspace.ownerId` stores the authenticated Supabase Auth user ID; API middleware checks ownership before workspace-scoped reads and writes. The client-supplied `workspaceId` selects a tenant but is not proof of authorization.
 
 #### AI insights
 
@@ -162,11 +162,18 @@ On macOS/Linux:
 cp apps/api/.env.example apps/api/.env
 ```
 
-Update `apps/api/.env` with a local PostgreSQL connection string and, optionally, a Gemini key:
+Update `apps/api/.env` with the Supabase session-pooler PostgreSQL URI, project URL, publishable key, server-only secret key, and JWKS URL. Use `SUPABASE_JWT_SECRET` only if the project uses HS256 signing. Keep `SUPABASE_SECRET_KEY`, the database password, and any JWT secret out of the web app and source control. The local `.env.example` shows the variable names.
 
 ```dotenv
 PORT=4000
-DATABASE_URL="postgresql://<user>:<password>@localhost:5432/adpulse"
+DATABASE_URL="postgresql://postgres.<PROJECT_REF>:<DB_PASSWORD>@<POOLER_HOST>:5432/postgres?sslmode=require"
+SUPABASE_URL="https://<PROJECT_REF>.supabase.co"
+SUPABASE_PUBLISHABLE_KEY=""
+SUPABASE_SECRET_KEY=""
+SUPABASE_JWKS_URL="https://<PROJECT_REF>.supabase.co/auth/v1/.well-known/jwks.json"
+SUPABASE_DEMO_EMAIL="demo@adpulse.local"
+SUPABASE_DEMO_USER_ID=""
+DEMO_MODE_ENABLED=false
 GEMINI_API_KEY=""
 WEB_ORIGIN="http://localhost:3000"
 ```
@@ -175,15 +182,14 @@ Never commit `.env` files or real credentials. The web demo does not require the
 
 ### 3. Generate Prisma Client and prepare the local database
 
-Create the `adpulse` database in PostgreSQL, then run:
+For a new Supabase project, run:
 
 ```bash
 npm run db:generate
 npm run db:push
-npm run db:seed
 ```
 
-`db:push` is intended for local prototyping. Use reviewed Prisma migrations for shared environments and production.
+`db:push` is intended for initial local prototyping. Use reviewed Prisma migrations for shared environments and production. Once the API is running, `POST /api/auth/demo` creates the demo Supabase session, owned workspace, and sample campaigns automatically.
 
 ### 4. Start the API and web app
 
@@ -211,7 +217,7 @@ npm run dev:web
 | `npm run db:generate` | Generate Prisma Client |
 | `npm run db:push` | Push the Prisma schema to the configured local database |
 | `npm run db:migrate` | Create/apply a development migration |
-| `npm run db:seed` | Seed a demo workspace and campaigns |
+| `npm run db:seed` | Seed demo data for `SUPABASE_DEMO_USER_ID` (Demo Mode seeds automatically) |
 | `npm run typecheck --workspace=@adpulse/web` | Type-check the web workspace |
 
 ## API surface
@@ -221,6 +227,11 @@ The API listens on port `4000` by default:
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /health` | HTTP service health (does not verify database readiness) |
+| `POST /api/auth/login` | Sign in through Supabase Auth and set HTTP-only cookies |
+| `POST /api/auth/demo` | Create a rate-limited reviewer demo session |
+| `POST /api/auth/logout` | Clear the session cookies |
+| `GET /api/auth/me` | Return the authenticated Supabase user |
+| `GET /api/workspaces` | List workspaces owned by the authenticated user |
 | `GET /api/campaigns?workspaceId=<id>` | List campaigns for a workspace |
 | `POST /api/campaigns` | Create a campaign |
 | `GET /api/campaigns/:id` | Read a campaign |
@@ -238,14 +249,15 @@ See [API specifications](docs/api-specs.md) for request shapes and response code
 - npm Workspaces monorepo scaffold
 - Figma RTL design system and design-token documentation
 - Interactive Next.js Arabic RTL frontend with mock campaigns, filters, charts, reports, and simulated live metrics
-- Express/Prisma API foundation with PostgreSQL schema, campaign routes, Zod validation, SSE simulator, seed data, and Gemini request endpoint
+- Supabase PostgreSQL connection and Prisma schema with workspace ownership
+- Supabase Auth cookie sessions, reviewer Demo Mode, tenant guards, and protected campaign/workspace routes
+- Express SSE simulator and Gemini insights endpoint (both authenticated and workspace-scoped)
 
 ### Upcoming
 
 - Connect the web app to live PostgreSQL-backed API routes
-- Replace mock events with authenticated, workspace-scoped SSE subscriptions
+- Persist simulator/provider events as AdMetric rows and connect the web app to SSE
 - Add Gemini token streaming and usage/error handling
-- Implement authentication, workspace membership authorization, and provider credentials
 - Connect Meta, Google, and TikTok adapters and add integration-level observability
 
 ## License

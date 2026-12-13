@@ -7,7 +7,7 @@ AdPulse AI is organized as an npm-workspaces monorepo:
 - `apps/web` is the Arabic-first Next.js App Router application. Its campaign screens currently use an in-memory mock service; they do not call the API yet.
 - `apps/api` is the Express API and the only service that accesses PostgreSQL.
 - Prisma provides typed database access to workspaces, campaigns, and time-series ad metrics.
-- The API exposes REST routes, a Gemini insights endpoint, and an SSE stream. The API and web app are runnable independently.
+- The API exposes Supabase Auth, tenant-scoped REST routes, a Gemini insights endpoint, and an authenticated SSE stream. The API and web app are runnable independently.
 
 ```text
 Current web demo
@@ -26,7 +26,7 @@ The planned integration replaces the mock service with workspace-scoped HTTP req
 
 Each `Workspace` owns its campaigns. Each `Campaign` belongs to exactly one workspace and has a platform and lifecycle status. `AdMetric` rows are time-stamped measurements for a campaign. The compound indexes support the main access paths: filtering campaigns by workspace and status, and reading a campaign's metrics chronologically.
 
-Every tenant-scoped API query must include the authenticated workspace scope. This starter accepts a workspace ID as a request parameter for local development; that value is not proof of authorization. Add authentication and enforce membership on the server before connecting real accounts or customer data.
+Every tenant-scoped API query must include the authenticated workspace scope. The API verifies Supabase access JWTs from HTTP-only cookies and checks that the requested workspace's `ownerId` matches the authenticated Supabase user ID. A client-supplied workspace ID is a selector, not proof of authorization. Shared workspaces will require a membership model in addition to the current owner-only rule.
 
 ## Client state vs. server state
 
@@ -40,7 +40,7 @@ TanStack Query manages campaign data, cache lifecycle, and optimistic mutations.
 
 ### Live updates — SSE
 
-The API endpoint `/api/stream?workspaceId=...` responds with `text/event-stream`, sends a `connected` event, then publishes traffic events from a Node.js `EventEmitter`. The current frontend does not open this stream: its mock service emits local events and updates the React Query cache directly.
+The API endpoint `/api/stream?workspaceId=...` responds with `text/event-stream`, sends a `connected` event, then publishes matching workspace traffic events from a Node.js `EventEmitter`. The endpoint verifies the Supabase session and workspace ownership. The current frontend does not open this stream: its mock service emits local events and updates the React Query cache directly.
 
 When integrated, the web client can use `EventSource` to update a live feed and invalidate or optimistically update relevant TanStack Query caches. SSE is unidirectional; client actions continue to use normal HTTP requests. The API simulator emits sample activity every few seconds for local development. Replace it with a queue or provider webhook consumer for production. The API removes event listeners and heartbeat timers when a client disconnects.
 
@@ -55,7 +55,7 @@ Choose the rendering mode per route and data freshness requirement. Avoid cachin
 
 ## AI insights
 
-The API calls Gemini only when `GEMINI_API_KEY` is configured and currently returns a completed response rather than a token stream. The web analyst currently simulates token-by-token output from mock text. Keep the key on the server, validate and minimize the campaign context sent to the model, and treat generated text as advisory. Add rate limits, timeouts, redaction, and usage monitoring before enabling this endpoint for production tenants.
+The API calls Gemini only when `GEMINI_API_KEY` is configured and currently returns a completed response rather than a token stream. The endpoint requires an authenticated user and checks workspace ownership before aggregating campaigns. The web analyst currently simulates token-by-token output from mock text. Keep the key on the server, validate and minimize the campaign context sent to the model, and treat generated text as advisory. Add timeouts, redaction, and usage monitoring before enabling this endpoint for production tenants.
 
 ## Local development boundaries
 

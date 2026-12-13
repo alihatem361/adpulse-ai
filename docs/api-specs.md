@@ -1,10 +1,10 @@
 # REST, SSE, and AI Streaming API Contract
 
-> **Target contract:** This document defines the requested authenticated API surface. The current API implements campaign CRUD, `GET /api/stream`, and `POST /api/ai/insights`; auth and workspace routes are not mounted, requests are not JWT-authenticated, SSE traffic is not persisted, and AI currently returns JSON rather than a stream. Treat the remaining behaviors as implementation requirements, not claims about the running service.
+> **Implementation status:** Supabase Auth login/demo/logout/me, workspace listing, and workspace ownership checks for campaigns, AI, and SSE are implemented. The frontend is not yet connected; SSE events are not persisted, and AI currently returns JSON rather than a token stream.
 
 Base URL: `http://localhost:4000`
 
-All JSON requests use `Content-Type: application/json`. Authenticated requests carry the JWT in an `HttpOnly` cookie (shown below as `adpulse_session`; the final cookie name is a deployment choice). The API must derive the authenticated user from this cookie and authorize each requested `workspaceId`; a workspace ID supplied by the client is not authorization. Cookie-authenticated state-changing requests must also follow the deployment's CSRF/origin policy.
+All JSON requests use `Content-Type: application/json`. Supabase Auth access and refresh tokens are set in `HttpOnly` cookies named `adpulse_session` and `adpulse_refresh`. The Express middleware verifies the access JWT using the configured Supabase JWKS URL (or `SUPABASE_JWT_SECRET` for HS256), and refreshes an expired access token from the refresh cookie. The API compares every requested `workspaceId` with the authenticated user's `Workspace.ownerId`; a client-supplied workspace ID is not authorization. State-changing requests with an `Origin` header must match `WEB_ORIGIN`.
 
 ## Common response conventions
 
@@ -53,7 +53,7 @@ The example campaign object uses JSON numbers for monetary fields at the API bou
   ```json
   { "email": "analyst@example.com", "password": "user-supplied-password" }
   ```
-- **Success:** `200`; set the signed JWT as an `HttpOnly` cookie. Never return `passwordHash`.
+- **Success:** `200`; delegate credential verification to Supabase Auth and set access and refresh tokens in HTTP-only cookies. Never return tokens or secret keys in JSON.
   ```json
   {
     "user": {
@@ -67,13 +67,13 @@ The example campaign object uses JSON numbers for monetary fields at the API bou
 
 ### `POST /api/auth/demo`
 
-- **Auth / tenant:** No existing cookie required; no `workspaceId`. Must be explicitly restricted to a safe demo identity/workspace.
+- **Auth / tenant:** No existing cookie required; no `workspaceId`. Rate-limited. Enabled by default outside production; production requires `DEMO_MODE_ENABLED=true`.
 - **Request JSON:** `{}`.
-- **Success:** `200`; set the same protected cookie as login and return the same `{ "user": { ... } }` shape. Do not silently grant access to arbitrary tenant data.
+- **Success:** `200`; the server creates/verifies a Supabase magic-link OTP for the configured fixed demo user, provisions its owned workspace and sample campaigns idempotently, then sets the same protected cookies as login and returns `{ "user": { ... } }`. No manual user signup or client-supplied demo identity is accepted.
 
 ### `POST /api/auth/logout`
 
-- **Auth / tenant:** Requires the session cookie; no `workspaceId`.
+- **Auth / tenant:** No active session is required; no `workspaceId`.
 - **Request JSON:** None.
 - **Success:** `204`; expire/clear the cookie using matching path and security attributes.
 
@@ -97,7 +97,7 @@ The example campaign object uses JSON numbers for monetary fields at the API bou
 
 ### `GET /api/workspaces`
 
-- **Auth / tenant:** Requires the session cookie; no tenant selector. Return only workspaces the authenticated user may access.
+- **Auth / tenant:** Requires the session cookie; no tenant selector. Return only workspaces owned by the authenticated Supabase user. If the user has none, provision a personal workspace.
 - **Request JSON:** None.
 - **Success:** `200`.
   ```json
@@ -128,8 +128,10 @@ Canonical campaign response:
   "platform": "META",
   "status": "ACTIVE",
   "dailyBudget": 2500,
+  "currency": "EGP",
   "objective": "CONVERSIONS",
-  "createdAt": "2026-01-01T10:00:00.000Z"
+  "createdAt": "2026-01-01T10:00:00.000Z",
+  "updatedAt": "2026-01-01T10:00:00.000Z"
 }
 ```
 
@@ -139,7 +141,7 @@ Canonical campaign response:
 - **Request JSON:** None.
 - **Success:** `200`; array of campaigns in the workspace, newest first.
   ```json
-  [{ "id": "campaign-id", "workspaceId": "workspace-id", "name": "Winter offers", "platform": "META", "status": "ACTIVE", "dailyBudget": 2500, "objective": "CONVERSIONS", "createdAt": "2026-01-01T10:00:00.000Z" }]
+  [{ "id": "campaign-id", "workspaceId": "workspace-id", "name": "Winter offers", "platform": "META", "status": "ACTIVE", "dailyBudget": 2500, "currency": "EGP", "objective": "CONVERSIONS", "createdAt": "2026-01-01T10:00:00.000Z", "updatedAt": "2026-01-01T10:00:00.000Z" }]
   ```
 
 ### `POST /api/campaigns`
@@ -153,6 +155,7 @@ Canonical campaign response:
     "platform": "META",
     "status": "DRAFT",
     "dailyBudget": 2500,
+    "currency": "EGP",
     "objective": "CONVERSIONS"
   }
   ```
